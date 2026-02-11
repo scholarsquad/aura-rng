@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Aura RNG</title>
+    <style>
+        :root {
+            --bg: #0a0a0a;
+            --card: #151515;
+            --accent: #6200ea;
+        }
+
+        body {
+            background-color: var(--bg);
+            color: white;
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+            overflow: hidden;
+        }
+
+        #game-box {
+            background: var(--card);
+            padding: 40px;
+            border-radius: 28px;
+            border: 1px solid #252525;
+            width: 340px;
+            text-align: center;
+            box-shadow: 0 25px 50px rgba(0,0,0,0.9);
+        }
+
+        #aura-container {
+            height: 120px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            margin-bottom: 20px;
+        }
+
+        #aura-name {
+            font-size: 3.8rem;
+            font-weight: 900;
+            margin: 0;
+            text-transform: uppercase;
+            letter-spacing: -2px;
+            line-height: 1;
+            transition: color 0.1s ease;
+        }
+
+        #aura-rarity {
+            font-size: 1rem;
+            font-weight: 700;
+            color: #444;
+            margin-top: 8px;
+            font-family: monospace;
+            letter-spacing: 1px;
+        }
+
+        button {
+            background: #fff;
+            color: #000;
+            border: none;
+            padding: 18px 0;
+            width: 100%;
+            font-size: 1.1rem;
+            font-weight: 800;
+            border-radius: 12px;
+            cursor: pointer;
+            text-transform: uppercase;
+            transition: all 0.1s;
+            margin-top: 10px;
+        }
+
+        button:hover { background: #eee; transform: translateY(-2px); }
+        button:active { transform: translateY(0); }
+        button:disabled {
+            background: #222;
+            color: #555;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        /* The Bounce Effect */
+        .tick-anim {
+            animation: tick 0.1s ease-out;
+        }
+
+        @keyframes tick {
+            0% { transform: scale(0.9); }
+            50% { transform: scale(1.08); }
+            100% { transform: scale(1); }
+        }
+
+        .win-glow {
+            animation: win-pulse 2s infinite alternate;
+        }
+
+        @keyframes win-pulse {
+            from { filter: drop-shadow(0 0 5px currentColor); }
+            to { filter: drop-shadow(0 0 20px currentColor); }
+        }
+
+        #stats {
+            margin-top: 25px;
+            font-size: 0.75rem;
+            color: #333;
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-box">
+    <div id="aura-container">
+        <div id="aura-name">????</div>
+        <div id="aura-rarity">1 IN ???</div>
+    </div>
+    <button id="roll-btn" onclick="roll()">Roll Aura</button>
+    <div id="stats">ROLLS: <span id="count">0</span></div>
+</div>
+
+<script>
+    const AURAS = [
+        { name: "GOD", chance: 1000000, color: "#ffffff" },
+        { name: "QUEEN", chance: 50000, color: "#ff00ff" },
+        { name: "KING", chance: 10000, color: "#ffcc00" },
+        { name: "RICH", chance: 1000, color: "#00ff88" },
+        { name: "ELECTRIC", chance: 250, color: "#00eeff" },
+        { name: "FIRE", chance: 50, color: "#ff4400" },
+        { name: "GROUND", chance: 10, color: "#a1887f" },
+        { name: "MUD", chance: 4, color: "#795548" },
+        { name: "DIRT", chance: 2, color: "#5d4037" }
+    ];
+
+    let rollCount = 0;
+    let isRolling = false;
+
+    function getWeightedAura() {
+        const rand = Math.random();
+        for (let aura of AURAS) {
+            if (rand < (1 / aura.chance)) return aura;
+        }
+        return AURAS[AURAS.length - 1];
+    }
+
+    function updateDisplay(aura, isFinal = false) {
+        const nameEl = document.getElementById('aura-name');
+        const rareEl = document.getElementById('aura-rarity');
+        
+        nameEl.innerText = aura.name;
+        nameEl.style.color = aura.color;
+        rareEl.innerText = `1 IN ${aura.chance.toLocaleString()}`;
+        
+        // Trigger bounce animation
+        nameEl.classList.remove('tick-anim');
+        void nameEl.offsetWidth; // Force reflow
+        nameEl.classList.add('tick-anim');
+
+        if (isFinal) {
+            nameEl.classList.add('win-glow');
+        } else {
+            nameEl.classList.remove('win-glow');
+        }
+    }
+
+    async function roll() {
+        if (isRolling) return;
+        isRolling = true;
+        
+        const btn = document.getElementById('roll-btn');
+        btn.disabled = true;
+
+        const finalAura = getWeightedAura();
+        
+        // --- TIMING CONFIG ---
+        let delay = 30;              // Start speed (ms)
+        const fastDuration = 800;    // How long to stay "very fast" (ms)
+        const slowTarget = 2000;     // Target duration for the slowdown phase (ms)
+        
+        const startTime = Date.now();
+
+        // Phase 1: Constant Fast Shuffle
+        while (Date.now() - startTime < fastDuration) {
+            updateDisplay(getWeightedAura());
+            await new Promise(r => setTimeout(r, delay));
+        }
+
+        // Phase 2: Slowdown (The next 2 seconds)
+        const slowStart = Date.now();
+        let slowElapsed = 0;
+
+        while (slowElapsed < slowTarget) {
+            slowElapsed = Date.now() - slowStart;
+            
+            // Ease out: delay increases as we get closer to slowTarget
+            // We use a power function to make the end feel very heavy
+            delay = 30 + (Math.pow(slowElapsed / slowTarget, 3) * 600);
+            
+            if (slowElapsed < slowTarget) {
+                updateDisplay(getWeightedAura());
+                await new Promise(r => setTimeout(r, delay));
+            }
+        }
+
+        // Final Reveal
+        updateDisplay(finalAura, true);
+        rollCount++;
+        document.getElementById('count').innerText = rollCount;
+        btn.disabled = false;
+        isRolling = false;
+    }
+</script>
+
+</body>
+</html>
